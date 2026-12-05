@@ -5,6 +5,11 @@
 
 包名 `com.dsh.ledger` · 支持 Android 5.0 及以上 · 当前版本 1.0.21
 
+> **[⬇ 下载 1.0.21 安装包（APK，74 KB）](https://github.com/yangkaile123-del/ledger-app/releases/download/v1.0.21/jiyibi-1.0.21.apk)**
+>
+> 手机点开链接即可下载，需要 **Android 5.0（minSdk 21）及以上**；首次安装要在系统里允许「安装未知来源应用」。
+> 也可以在 [Releases](https://github.com/yangkaile123-del/ledger-app/releases) 页查看全部版本。
+
 ---
 
 ## 能做什么
