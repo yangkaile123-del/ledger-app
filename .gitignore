@@ -1,0 +1,44 @@
+# ---------------- 签名与凭据：绝不入库 ----------------
+# 私钥/密钥库：本地自签调试用的那个也不能进库，否则任何人都能用它签"你的"包
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+# git 凭据助手（含 GitHub token）
+.git-askpass.sh
+*.askpass
+credentials
+.env
+
+# ---------------- 构建中间产物 ----------------
+build/
+app/build/
+*.class
+*.dex
+*.idsig
+*.ap_
+*.apk.idsig
+
+# ---------------- 根目录的构建副本 ----------------
+# 真正要留档的产物在 dist/，根目录这两个是同一次构建的临时拷贝
+/ledger.apk
+/ledger.apk.idsig
+
+# ---------------- dist：只留当前版本，历史包不进库 ----------------
+/dist/*.apk
+!/dist/记一笔-1.0.21.apk
+
+# ---------------- 本地工具输出 ----------------
+*.log
+tools/.javacprobe*
+tools/*.tmp
+
+# ---------------- 系统 / 编辑器 ----------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.iml
+*~

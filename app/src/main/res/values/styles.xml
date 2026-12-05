@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      主题：iOS 观感的三件事在资源层就钉死。
+      1. windowBackground = systemGroupedBackground，避免首帧闪一块白色再变灰；
+      2. 状态栏与导航栏都取白（页面背景也是白），配合 windowLight* 让图标变深色；
+      3. colorAccent 只用 systemBlue —— DatePicker / TimePicker / AlertDialog 这些
+         framework 自带的系统控件会自动带上这个强调色，不需要逐个改。
+    -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF2F2F7</item>
+        <item name="android:colorAccent">#FF007AFF</item>
+
+        <item name="android:colorPrimary">#FFFFFFFF</item>
+        <item name="android:colorPrimaryDark">#FFFFFFFF</item>
+        <item name="android:statusBarColor">#FFFFFFFF</item>
+        <item name="android:navigationBarColor">#FFFFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowNoTitle">true</item>
+
+        <!-- 文字选择手柄、滚动条边缘效果都跟系统走，不额外上色 -->
+        <item name="android:textColorHighlight">#33007AFF</item>
+        <item name="android:colorEdgeEffect">#FFC7C7CC</item>
+    </style>
+</resources>
