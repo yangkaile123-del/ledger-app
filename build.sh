@@ -7,11 +7,31 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP="$ROOT/app/src/main"
 OUT="$ROOT/build"
 KEYSTORE="$ROOT/ledger.keystore"
-KS_PASS="ledger123"
+# 签名口令不进仓库：优先读环境变量 KS_PASS，其次读 $HOME/.ledger-ks-pass（建议 chmod 600），
+# 两处都没有就明确报错退出，绝不回落到任何写死的口令。
+KS_PASS_SRC="环境变量 KS_PASS"
+if [ -z "${KS_PASS:-}" ] && [ -f "$HOME/.ledger-ks-pass" ]; then
+  KS_PASS="$(cat "$HOME/.ledger-ks-pass")"
+  KS_PASS_SRC="$HOME/.ledger-ks-pass"
+fi
+if [ -z "${KS_PASS:-}" ]; then
+  echo "错误：没有签名口令。export KS_PASS=<口令>，或把口令写进 \$HOME/.ledger-ks-pass" >&2
+  exit 1
+fi
 ALIAS="ledger"
 ANDROID_JAR="${ANDROID_JAR:-$HOME/android.jar}"
 # 本机 android.jar 是纯 class 桩，没有 resources.arsc：资源链接必须用设备上的 framework-res.apk
 FRAMEWORK_RES="${FRAMEWORK_RES:-/system/framework/framework-res.apk}"
+
+# 只做环境自检、不编译不涨版本号：bash build.sh --check-env
+if [ "${1:-}" = "--check-env" ]; then
+  echo "签名口令：已从 ${KS_PASS_SRC} 解析（${#KS_PASS} 字符）"
+  if [ -f "$KEYSTORE" ]; then echo "keystore：$KEYSTORE（存在）"; else echo "keystore：$KEYSTORE（不存在，首次构建会自动生成）"; fi
+  if [ -r "$FRAMEWORK_RES" ]; then echo "framework-res：$FRAMEWORK_RES（可读）"; else echo "framework-res：$FRAMEWORK_RES（不可读）"; fi
+  if [ -r "$ANDROID_JAR" ]; then echo "android.jar：$ANDROID_JAR（可读）"; else echo "android.jar：$ANDROID_JAR（不可读）"; fi
+  echo "版本号：$(cat "$ROOT/version.txt" 2>/dev/null || echo 未知)"
+  exit 0
+fi
 
 # ---------- 版本号 ----------
 # 版本号不再手改：每次构建自动 +1，写回 root 的 version.txt。

@@ -78,3 +78,4 @@ bash build.sh     # → ledger.apk 与 dist/记一笔-<版本>.apk
 
 不用 Gradle / AndroidX，直接 `aapt2 + javac + d8 + apksigner`；每次构建版本号自动 +1。
 环境需要 `aapt2`、JDK、`d8`、`apksigner`，以及设备上的 `/system/framework/framework-res.apk`（资源链接用）。
+签名口令不入库：先 `export KS_PASS=<口令>`，或写进 `~/.ledger-ks-pass`；`bash build.sh --check-env` 只自检环境、不编译。
