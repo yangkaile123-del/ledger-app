@@ -33,6 +33,7 @@ import com.dsh.ledger.util.BillExporter;
 import com.dsh.ledger.util.Importer;
 
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -67,6 +68,10 @@ public class MainActivity extends Activity implements EntryPage.Listener, Detail
     private String importName = "";
     /** 导出用的 requestCode，与导入（Importer.REQUEST_CODE）区分开。 */
     private static final int REQ_EXPORT = 0x1D1;
+    /** 明细页「导出当前结果」用的 requestCode：带一份现成的行集合去写文件。 */
+    private static final int REQ_EXPORT_ROWS = 0x1D2;
+    /** 明细页传过来的那几行，等文件选择器回来后再写。 */
+    private List<Tx> pendingExportRows;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -260,6 +265,10 @@ public class MainActivity extends Activity implements EntryPage.Listener, Detail
     @Override
     public void onExportFile() {
         long total = Db.get(this).count();
+        if (total == 0) {
+            Toast.makeText(this, "账本还是空的，先记一笔或导入账单", Toast.LENGTH_SHORT).show();
+            return;
+        }
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("text/csv");
@@ -268,6 +277,32 @@ public class MainActivity extends Activity implements EntryPage.Listener, Detail
             startActivityForResult(i, REQ_EXPORT);
         } catch (Exception e) {
             Toast.makeText(this, "这台设备没有可用的文件保存入口（账本里现有 " + total + " 笔）",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /**
+     * 明细页「导出当前结果」：把列表里那几行（已按月份 / 渠道 / 分类 / 关键词筛过）导出。
+     *
+     * <p>行集合是明细页给的现成结果，这里原样写盘 —— 不重新拼 SQL，
+     * 免得「看到的」与「导出的」对不上（尤其是关键词过滤，那一层在 UI 里）。
+     */
+    @Override
+    public void onExportRows(List<Tx> rows) {
+        if (rows == null || rows.isEmpty()) {
+            Toast.makeText(this, "当前筛选结果里没有记录可导出", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pendingExportRows = new ArrayList<Tx>(rows);
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("text/csv");
+        i.putExtra(Intent.EXTRA_TITLE, BillExporter.suggestFileName());
+        try {
+            startActivityForResult(i, REQ_EXPORT_ROWS);
+        } catch (Exception e) {
+            pendingExportRows = null;
+            Toast.makeText(this, "这台设备没有可用的文件保存入口（筛选结果 " + rows.size() + " 笔）",
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -301,7 +336,17 @@ public class MainActivity extends Activity implements EntryPage.Listener, Detail
         if (requestCode == REQ_EXPORT) {
             Uri target = data.getData();
             if (target == null) return;
-            doExport(target, displayName(target));
+            doExport(target, displayName(target), null);
+            return;
+        }
+
+        if (requestCode == REQ_EXPORT_ROWS) {
+            Uri target = data.getData();
+            if (target == null) return;
+            List<Tx> rows = pendingExportRows;
+            pendingExportRows = null;
+            if (rows == null || rows.isEmpty()) return;
+            doExport(target, displayName(target), rows);
             return;
         }
 
@@ -389,19 +434,20 @@ public class MainActivity extends Activity implements EntryPage.Listener, Detail
     }
 
     /**
-     * 导出：后台线程读全表 → 写 CSV 到选定 Uri。
+     * 导出：后台线程把给定行写成 CSV 到选定 Uri。
      *
-     * <p>导出不判重、不筛月，导的是整本账（含所有历史月份）——它是备份与迁移用的，
-     * 不是"这个月的账单"。"这个月看多少"是明细页的事。
+     * <p>{@code rows == null} 表示整本账（「我的」页的备份导出）；
+     * 传一组行则是明细页「导出当前结果」，此时导的正是屏幕上那一份筛选结果。
      */
-    private void doExport(final Uri target, final String name) {
+    private void doExport(final Uri target, final String name, final List<Tx> given) {
         exporting = ProgressDialog.show(this, null, "正在导出…", true, false);
         new Thread(new Runnable() {
             @Override
             public void run() {
                 int n;
                 try {
-                    List<Tx> rows = Db.get(MainActivity.this).list(null, null, null, null);
+                    List<Tx> rows = given != null ? given
+                            : Db.get(MainActivity.this).list(null, null, null, null);
                     OutputStream os = getContentResolver().openOutputStream(target, "wt");
                     if (os == null) throw new IllegalStateException("打不开目标文件");
                     try {

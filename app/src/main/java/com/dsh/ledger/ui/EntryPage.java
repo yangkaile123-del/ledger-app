@@ -26,6 +26,7 @@ import com.dsh.ledger.util.Dates;
 import com.dsh.ledger.util.Money;
 
 import java.util.Calendar;
+import java.util.List;
 
 /**
  * 记一笔 / 编辑记录。
@@ -384,6 +385,18 @@ public class EntryPage extends BasePage {
     private View detailCard() {
         LinearLayout g = Ui.group(act);
 
+        // 复制上笔：只在新建态出现。编辑一笔旧记录时再"复制上笔"只会把正在改的字段冲掉。
+        if (editingId <= 0) {
+            TextView lastValue = Ui.rowValue(act, lastSummary());
+            g.addView(valueRow("复制上笔", lastValue, true, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    copyLast();
+                }
+            }));
+            g.addView(Ui.separator(act, 16));
+        }
+
         // 时间行：右侧值 + chevron，表示点进去还有一层（日期 → 时间）
         timeValue = Ui.tv(act, "", 17, Ui.SUB);
         g.addView(valueRow("时间", timeValue, true, new View.OnClickListener() {
@@ -418,6 +431,41 @@ public class EntryPage extends BasePage {
     }
 
     // ================= 行为 =================
+
+    /** 上一笔的摘要（右侧值），没有记录时给一句提示而不是空白。 */
+    private String lastSummary() {
+        List<Tx> all = db.list(null, null, null, null);
+        if (all.isEmpty()) return "暂无记录";
+        Tx t = all.get(0);
+        return Cats.catLabel(t.type, t.category) + " · " + Cats.channel(t.channel).label
+                + " · ¥" + Money.fmt(t.amountCents);
+    }
+
+    /**
+     * 一键带入上一笔的类型 / 渠道 / 分类 / 金额。
+     *
+     * <p>时间与备注不动：复制的是"这笔长什么样"，不是"在上一笔的时刻再记一次"。
+     * 金额可以再改，改完直接点「记这一笔」。
+     */
+    private void copyLast() {
+        List<Tx> all = db.list(null, null, null, null);
+        if (all.isEmpty()) {
+            toast("还没有记录可以复制");
+            return;
+        }
+        Tx t = all.get(0);
+        type = t.type;
+        channel = t.channel;
+        category = t.category;
+        segmented.setSelected(Cats.TYPE_INCOME.equals(type) ? 1 : 0);
+        rebuildChannels();
+        rebuildCategories();
+        refreshSign();
+        String amt = centsToInput(t.amountCents);
+        amountInput.setText(amt);
+        amountInput.setSelection(amt.length());
+        toast("已带入上一笔：" + Cats.catLabel(type, category) + " · " + Cats.channel(channel).label);
+    }
 
     private void switchType(String newType) {
         if (newType.equals(type)) return;

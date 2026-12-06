@@ -2,12 +2,19 @@ package com.dsh.ledger.ui;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.DialogInterface;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.dsh.ledger.data.Cats;
 import com.dsh.ledger.data.Db;
@@ -18,6 +25,7 @@ import com.dsh.ledger.util.Money;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -42,12 +50,16 @@ public class DetailPage extends BasePage {
         void onEdit(Tx t);
 
         void onDataChanged();
+
+        /** 把明细页当前这份（已按渠道 / 分类 / 关键词筛过的）结果导出成 CSV。 */
+        void onExportRows(List<Tx> rows);
     }
 
-    /** 三个筛选维度里，渠道与分类用 null 表示"全部"。 */
+    /** 三个筛选维度里，渠道与分类用 null 表示"全部"；关键词是空串表示不过滤。 */
     private int monthOffset = 0;
     private String channelFilter = null;
     private String categoryFilter = null;
+    private String keyword = "";
 
     private Listener listener;
     private final Db db;
@@ -55,6 +67,11 @@ public class DetailPage extends BasePage {
     private TextView monthLabel;
     private LinearLayout listBox;
     private LinearLayout summaryBox;
+    private EditText searchInput;
+    private TextView clearBtn;
+    private TextView exportValue;
+    /** 当前列表里真正显示的行：导出直接用它，不重新拼条件，避免"看到的"和"导出的"不一致。 */
+    private List<Tx> currentRows = new ArrayList<Tx>();
 
     public DetailPage(Activity a) {
         super(a, "明细", null);
@@ -97,6 +114,9 @@ public class DetailPage extends BasePage {
         summaryBox = Ui.col(act);
         body.addView(Ui.spacer(act, 6));
         body.addView(Ui.inset(act, summaryBox));
+
+        body.addView(Ui.sectionHeader(act, "搜索"));
+        body.addView(Ui.inset(act, searchCard()));
 
         body.addView(Ui.sectionHeader(act, "筛选"));
         body.addView(Ui.inset(act, filterCard()));
@@ -248,6 +268,110 @@ public class DetailPage extends BasePage {
         return c;
     }
 
+    // ---------- 搜索 ----------
+
+    /**
+     * 当月流水的关键词搜索。
+     *
+     * <p>范围先落在"当前月份 + 当前渠道/分类筛选"之内，再按关键词收窄：
+     * 备注、分类名、渠道名、收支类型、金额都能命中。金额同时比"1,234.56"和"1234.56"两种写法，
+     * 所以输入 "28" 能搜出 28.50，输入 "1234.56" 也能搜出被千分位断开的同一笔。
+     *
+     * <p>输入即时过滤（不需要按回车），回车只是收起键盘。
+     */
+    private View searchCard() {
+        LinearLayout g = Ui.group(act);
+        LinearLayout row = Ui.listRow(act, 44);
+
+        TextView icon = Ui.tv(act, "\u2315", 16, Ui.TERTIARY);
+        icon.setGravity(Gravity.CENTER);
+        row.addView(icon, Ui.lp(act, 28, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        searchInput = new EditText(act);
+        searchInput.setBackground(null);
+        searchInput.setHint("备注 / 分类 / 金额");
+        searchInput.setHintTextColor(Ui.TERTIARY);
+        searchInput.setTextColor(Ui.TEXT);
+        searchInput.setTextSize(17);
+        searchInput.setSingleLine(true);
+        searchInput.setIncludeFontPadding(false);
+        searchInput.setPadding(0, 0, 0, 0);
+        searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        searchInput.setText(keyword);
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String next = s == null ? "" : s.toString().trim();
+                if (next.equals(keyword)) return;
+                keyword = next;
+                if (clearBtn != null) clearBtn.setVisibility(next.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+                // 打字时不要跳回顶部：否则每输一个字母，视线都被拽走一次
+                refresh(true);
+            }
+        });
+        searchInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent e) {
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    hideKeyboard(v);
+                    return true;
+                }
+                return false;
+            }
+        });
+        row.addView(searchInput, Ui.lpW(act, 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        clearBtn = Ui.tv(act, "\u2715", 14, Ui.TERTIARY);
+        clearBtn.setGravity(Gravity.CENTER);
+        clearBtn.setVisibility(keyword.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        clearBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                searchInput.setText("");
+            }
+        });
+        Ui.selectable(clearBtn);
+        row.addView(clearBtn, Ui.lp(act, 40, 44));
+
+        g.addView(row);
+        return g;
+    }
+
+    private void hideKeyboard(View v) {
+        try {
+            InputMethodManager imm = (InputMethodManager) act.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * 一条记录是否命中关键词。
+     * 空关键词恒真；金额用手写的 fmt 结果再比一次去掉千分位的版本。
+     */
+    private boolean matches(Tx t, String kw) {
+        if (kw == null || kw.isEmpty()) return true;
+        String k = kw.toLowerCase(Locale.US);
+
+        if (t.note != null && t.note.toLowerCase(Locale.US).contains(k)) return true;
+        if (t.categoryLabel() != null && t.categoryLabel().toLowerCase(Locale.US).contains(k)) return true;
+        if (Cats.channel(t.channel).label.toLowerCase(Locale.US).contains(k)) return true;
+        if (Cats.typeLabel(t.type).toLowerCase(Locale.US).contains(k)) return true;
+
+        String plain = Money.fmt(t.amountCents);
+        if (plain.toLowerCase(Locale.US).contains(k)) return true;
+        String bare = plain.replace(",", "");
+        return bare.toLowerCase(Locale.US).contains(k);
+    }
+
     // ---------- 筛选 ----------
 
     private View filterCard() {
@@ -269,7 +393,25 @@ public class DetailPage extends BasePage {
                 pickCategory();
             }
         }));
+
+        // 导出这一份筛选结果：导的是列表里这几行，不是整本账
+        g.addView(Ui.separator(act, 16));
+        exportValue = Ui.rowValue(act, "0 笔");
+        g.addView(valueRow("导出当前结果", exportValue, true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exportRows();
+            }
+        }));
         return g;
+    }
+
+    private void exportRows() {
+        if (currentRows.isEmpty()) {
+            Toast.makeText(act, "当前筛选结果里没有记录可导出", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (listener != null) listener.onExportRows(new ArrayList<Tx>(currentRows));
     }
 
     private String channelText() {
@@ -338,23 +480,39 @@ public class DetailPage extends BasePage {
     // ================= 数据 =================
 
     public void refresh() {
+        refresh(false);
+    }
+
+    /**
+     * 重新取数并重建合计与列表。
+     *
+     * @param keepScroll 打字过滤时为 true：不要每敲一个字母就把列表拉回顶部
+     */
+    private void refresh(boolean keepScroll) {
         long from = Dates.monthStart(monthOffset);
         long to = Dates.monthEnd(monthOffset);
         monthLabel.setText(Dates.shortYM(monthOffset));
 
         // 合计与列表用同一份结果集：筛了什么，合计就只算那部分，
-        // 否则会出现「筛了餐饮、顶部还是整月数」。顺带省掉两次 sum 查询。
-        List<Tx> all = db.list(from, to, channelFilter, categoryFilter);
+        // 否则会出现「筛了餐饮、顶部还是整月数」。关键词也走同一条路。
+        List<Tx> raw = db.list(from, to, channelFilter, categoryFilter);
+        List<Tx> all = new ArrayList<Tx>(raw.size());
+        for (Tx t : raw) {
+            if (matches(t, keyword)) all.add(t);
+        }
+        currentRows = all;
+
         long exp = 0, inc = 0;
         for (Tx t : all) {
             if (Cats.isExpense(t.type)) exp += t.amountCents;
             else inc += t.amountCents;
         }
 
-        boolean filtered = channelFilter != null || categoryFilter != null;
+        boolean filtered = channelFilter != null || categoryFilter != null || !keyword.isEmpty();
         rebuildSummary(exp, inc, all.size(), filtered);
         rebuildList(all);
-        scrollToTop();
+        if (exportValue != null) exportValue.setText(all.size() + " 笔");
+        if (!keepScroll) scrollToTop();
     }
 
     private void rebuildList(List<Tx> all) {
@@ -465,12 +623,16 @@ public class DetailPage extends BasePage {
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         Ui.padding(c, 32, 48, 32, 48, act);
 
-        boolean filtered = channelFilter != null || categoryFilter != null;
+        boolean filtered = channelFilter != null || categoryFilter != null || !keyword.isEmpty();
         TextView t1 = Ui.bold(act, filtered ? "筛选后没有记录" : "本月没有记录", 17, Ui.TEXT);
         t1.setGravity(Gravity.CENTER);
         c.addView(t1);
 
-        TextView t2 = Ui.tv(act, filtered ? "换一个渠道或分类试试" : "在「记一笔」里记录第一笔", 15, Ui.SUB);
+        String tip;
+        if (!keyword.isEmpty()) tip = "换个关键词，或清空搜索框";
+        else if (filtered) tip = "换一个渠道或分类试试";
+        else tip = "在「记一笔」里记录第一笔";
+        TextView t2 = Ui.tv(act, tip, 15, Ui.SUB);
         t2.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = Ui.lp(act, ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -155,7 +155,8 @@ public class StatsPage extends BasePage {
         content.addView(Ui.spacer(act, 6));
         content.addView(overview(exp, inc));
         content.addView(byChannel(from, to));
-        content.addView(byCategory(from, to));
+        content.addView(byCategory(from, to, Cats.TYPE_EXPENSE, 100));
+        content.addView(byCategory(from, to, Cats.TYPE_INCOME, 220));
         content.addView(trend());
         content.addView(Ui.spacer(act, 24));
 
@@ -280,15 +281,16 @@ public class StatsPage extends BasePage {
         return sec;
     }
 
-    // ---------- 支出分类排行 ----------
+    // ---------- 分类排行（支出 / 收入各一份） ----------
 
-    private View byCategory(long from, long to) {
+    private View byCategory(long from, long to, String type, int delayBase) {
         LinearLayout sec = Ui.col(act);
 
         LinearLayout headRow = Ui.row(act);
-        headRow.addView(Ui.sectionHeader(act, "支出分类"), Ui.lpW(act, 0, -2, 1));
+        boolean expense = Cats.isExpense(type);
+        headRow.addView(Ui.sectionHeader(act, expense ? "支出分类" : "收入来源"), Ui.lpW(act, 0, -2, 1));
 
-        List<Db.CatSum> list = db.sumByCategory(from, to, Cats.TYPE_EXPENSE);
+        List<Db.CatSum> list = db.sumByCategory(from, to, type);
         long totalExp = 0;
         for (Db.CatSum cs : list) totalExp += cs.sum;
 
@@ -303,7 +305,7 @@ public class StatsPage extends BasePage {
         LinearLayout card = Ui.group(act);
         if (list.isEmpty()) {
             Ui.padding(card, 16, 18, 16, 18, act);
-            TextView empty = Ui.tv(act, "本月还没有支出记录", 15, Ui.SUB);
+            TextView empty = Ui.tv(act, expense ? "本月还没有支出记录" : "本月还没有收入记录", 15, Ui.SUB);
             empty.setGravity(Gravity.CENTER);
             card.addView(empty, Ui.lp(act, -1, -2));
         } else {
@@ -318,7 +320,7 @@ public class StatsPage extends BasePage {
                 if (i > 0) lineLp.topMargin = Ui.dp(act, 12);
                 card.addView(line, lineLp);
 
-                TextView name = Ui.rowLabel(act, Cats.catLabel(Cats.TYPE_EXPENSE, cs.key));
+                TextView name = Ui.rowLabel(act, Cats.catLabel(type, cs.key));
                 name.setSingleLine(true);
                 name.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 line.addView(name, Ui.lpW(act, 0, -2, 1));
@@ -339,12 +341,12 @@ public class StatsPage extends BasePage {
 
                 float ratio01 = totalExp == 0 ? 0f : cs.sum * 1f / totalExp;
                 FrameLayout track = Ui.track(act, 5);
-                View fill = Ui.trackFill(act, Ui.TINT, 5);
+                View fill = Ui.trackFill(act, expense ? Ui.TINT : Ui.GREEN, 5);
                 track.addView(fill);
                 LinearLayout.LayoutParams tlp = Ui.lp(act, -1, 5);
                 tlp.topMargin = Ui.dp(act, 7);
                 card.addView(track, tlp);
-                if (!Ui.animationsOff(act)) Ui.growBar(fill, ratio01, 100 + 35 * i);
+                if (!Ui.animationsOff(act)) Ui.growBar(fill, ratio01, delayBase + 35 * i);
             }
         }
 
